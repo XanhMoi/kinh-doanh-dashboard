@@ -1,0 +1,12 @@
+{
+  "name": "kinh-doanh-dashboard",
+  "version": "1.0.0",
+  "description": "Dashboard Kinh Doanh Yolo Life Group",
+  "main": "serve.cjs",
+  "scripts": {
+    "start": "node serve.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

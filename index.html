@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Kinh Doanh — Yolo Life Group</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{background:#0f172a;color:#f1f5f9;font-family:'Segoe UI',system-ui,sans-serif;margin:0}
+
+/* Day picker */
+.day-btn{min-width:36px;height:36px;border-radius:8px;font-size:12px;font-weight:700;
+  cursor:pointer;border:1px solid transparent;transition:all .15s;
+  display:inline-flex;align-items:center;justify-content:center;padding:0 6px}
+.day-btn.has{background:#1e293b;color:#94a3b8;border-color:#334155}
+.day-btn.has:hover{border-color:#10b981;color:#10b981}
+.day-btn.active{background:#10b981!important;color:#fff!important;border-color:#059669!important;box-shadow:0 0 0 3px #10b98130}
+.day-btn.today{box-shadow:0 0 0 2px #10b981}
+.day-btn.empty{background:transparent;color:#1e3a5f;cursor:default}
+.day-btn.month-btn{min-width:60px;background:#0f2544;color:#60a5fa;border-color:#1e40af;font-size:11px;letter-spacing:.03em}
+.day-btn.month-btn.active{background:#1d4ed8!important;color:#fff!important;border-color:#1d4ed8!important;box-shadow:0 0 0 3px #1d4ed830}
+.day-btn.month-btn:hover{background:#1e3a6e;border-color:#3b82f6;color:#93c5fd}
+
+/* Cards */
+.kcard{background:#1e293b;border:1px solid #2d3f55;border-radius:14px;padding:16px;transition:border-color .2s;position:relative}
+.kcard:hover{border-color:#475569}
+.klabel{font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.07em;line-height:1.4;margin-bottom:8px}
+.kval{font-size:22px;font-weight:900;line-height:1.1;letter-spacing:-.02em}
+.kval.small{font-size:17px}
+.kval.dash{color:#334155!important;font-weight:400;font-size:20px}
+.kmonth-row{display:flex;align-items:center;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid #1e3040}
+.kmonth-label{font-size:9px;color:#475569;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.kmonth-val{font-size:11px;color:#64748b;font-weight:600}
+
+/* Section */
+.sec-tag{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;
+  padding:4px 12px;border-radius:6px;display:inline-block;margin-bottom:12px}
+
+/* Monthly banner */
+.month-banner{background:linear-gradient(135deg,#0f2544,#1e1b4b);border:1px solid #1d4ed8;border-radius:14px;padding:14px 18px;margin-bottom:4px}
+
+::-webkit-scrollbar{height:3px;width:3px}
+::-webkit-scrollbar-thumb{background:#334155;border-radius:2px}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.pulse{animation:pulse 2s infinite}
+</style>
+</head>
+<body>
+
+<!-- ===== SETUP ===== -->
+<div id="setup" class="min-h-screen flex items-center justify-center p-4">
+  <div class="bg-slate-800 border border-slate-700 rounded-2xl p-7 max-w-lg w-full shadow-2xl">
+    <div class="text-3xl mb-3">📊</div>
+    <h1 class="text-xl font-bold mb-1">Dashboard Kinh Doanh</h1>
+    <p class="text-slate-400 text-sm mb-6">Yolo Life Group · Realtime từ Google Sheets</p>
+    <div class="bg-slate-900 rounded-xl p-4 mb-5 text-sm space-y-2">
+      <p class="font-semibold text-slate-200">Bước 1 — Tạo Apps Script:</p>
+      <ol class="list-decimal ml-5 space-y-1 text-slate-400 leading-6">
+        <li>Mở Google Sheet → <b class="text-slate-300">Tiện ích → Apps Script</b></li>
+        <li>Xóa code cũ → paste nội dung file <code class="bg-slate-700 px-1.5 py-0.5 rounded text-green-400">apps-script.gs</code></li>
+        <li><b class="text-slate-300">Triển khai → Triển khai mới → Ứng dụng web</b></li>
+        <li>Thực thi: <b class="text-white">Tôi</b> &nbsp;|&nbsp; Quyền truy cập: <b class="text-white">Bất kỳ ai</b></li>
+        <li>Copy URL → paste vào đây ↓</li>
+      </ol>
+    </div>
+    <input id="api-url" type="url"
+      class="w-full bg-slate-900 border border-slate-600 rounded-xl px-4 py-3 text-sm mb-3
+             focus:outline-none focus:border-green-500 focus:ring-1 focus:ring-green-500 placeholder-slate-600"
+      placeholder="https://script.google.com/macros/s/.../exec">
+    <button onclick="connectApi()"
+      class="w-full bg-green-600 hover:bg-green-500 active:bg-green-700 text-white font-bold
+             py-3 rounded-xl transition text-sm tracking-wide">
+      Kết nối Dashboard →
+    </button>
+    <p id="setup-err" class="mt-3 text-red-400 text-xs hidden"></p>
+  </div>
+</div>
+
+<!-- ===== DASHBOARD ===== -->
+<div id="dash" class="hidden pb-10">
+
+  <!-- Top bar -->
+  <div class="sticky top-0 z-40 bg-slate-900/96 backdrop-blur border-b border-slate-800 px-4 py-3">
+    <div class="max-w-screen-xl mx-auto flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="font-bold text-base leading-tight" id="month-label">Dashboard</h1>
+        <div class="flex items-center gap-2 mt-0.5">
+          <div id="live-dot" class="w-1.5 h-1.5 rounded-full bg-green-500 pulse"></div>
+          <p class="text-xs text-slate-500" id="updated-at">—</p>
+        </div>
+      </div>
+      <div class="flex gap-2 flex-shrink-0">
+        <button id="refresh-btn" onclick="manualRefresh()"
+          class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg transition font-medium">
+          ↻ Làm mới
+        </button>
+        <button onclick="resetSetup()" class="text-xs text-slate-600 hover:text-slate-300 px-2 py-1.5 transition" title="Cài đặt">⚙</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Day picker -->
+  <div class="border-b border-slate-800 sticky top-[57px] z-30 bg-slate-900/96 backdrop-blur">
+    <div class="max-w-screen-xl mx-auto px-4 py-2.5 overflow-x-auto">
+      <div id="day-picker" class="flex gap-1.5 items-center" style="min-width:max-content"></div>
+    </div>
+  </div>
+
+  <!-- Monthly summary (always visible) -->
+  <div class="max-w-screen-xl mx-auto px-4 pt-4">
+    <div class="flex items-center gap-2 mb-2">
+      <span class="text-xs font-bold uppercase tracking-widest text-blue-400">📅 Tổng tháng</span>
+    </div>
+    <div id="monthly-bar" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-3"></div>
+    <div class="h-px bg-slate-800 mb-3"></div>
+    <div class="flex items-center gap-2 mb-2">
+      <span class="text-xs font-bold uppercase tracking-widest text-green-400" id="day-label-title">📆 Ngày —</span>
+    </div>
+    <div id="summary-bar" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-4"></div>
+  </div>
+
+  <!-- Trend chart -->
+  <div class="max-w-screen-xl mx-auto px-4 mb-4">
+    <div class="kcard">
+      <div class="flex items-center justify-between mb-3">
+        <p class="text-xs text-slate-400 font-bold uppercase tracking-widest">Xu hướng tháng</p>
+        <p class="text-xs text-slate-600" id="chart-note"></p>
+      </div>
+      <canvas id="trend-chart" height="90"></canvas>
+    </div>
+  </div>
+
+  <!-- All sections -->
+  <div class="max-w-screen-xl mx-auto px-4 space-y-5" id="content"></div>
+</div>
+
+<script>
+// ─── CONFIG ───────────────────────────────
+const COL_LABEL   = 1;   // B: tên chỉ số
+const COL_MONTHLY = 2;   // C: tổng tháng
+const COL_DAY1    = 3;   // D: ngày 1
+const NUM_DAYS    = 31;
+
+// 0 = monthly view, 1-31 = daily
+const state = { raw: null, day: 1, chart: null };
+
+// Section colors
+const SEC_COLORS = [
+  [/FANPAGE/i,          '#10b981'],
+  [/LIVE/i,             '#f59e0b'],
+  [/SELFBEAUTY|SB\b/i,  '#ec4899'],
+  [/\bILLON\b/i,        '#3b82f6'],
+  [/PH[EÊ][UỀ]/i,       '#8b5cf6'],
+  [/TI[EÊ]P.*C[ẬA]N/i, '#06b6d4'],
+  [/LANDING|LDP/i,      '#f97316'],
+  [/\bWEB\b/i,          '#84cc16'],
+  [/TH[ỰU]C.*T[EẾ]/i,  '#ef4444'],
+  [/MESS/i,             '#a78bfa'],
+];
+function secColor(t) {
+  const u = t.toUpperCase();
+  for (const [re, c] of SEC_COLORS) if (re.test(u)) return c;
+  return '#64748b';
+}
+
+// ─── FORMAT ───────────────────────────────
+function isEmpty(v) { return v === '' || v === null || v === undefined; }
+
+function fmtCur(v) {
+  if (isEmpty(v)) return '—';
+  const n = +v;
+  if (isNaN(n) || n === 0) return '—';
+  const abs = Math.abs(n);
+  if (abs >= 1e9) return (n/1e9).toFixed(2).replace(/\.?0+$/, '') + ' tỷ';
+  if (abs >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  if (abs >= 1e3) return (n/1e3).toFixed(0) + 'K';
+  return n.toLocaleString('vi-VN') + 'đ';
+}
+
+function fmtPct(v) {
+  if (isEmpty(v)) return '—';
+  const n = +v;
+  if (isNaN(n) || n === 0) return '—';
+  let pct;
+  // Sheets stores % as decimal fraction (0.1025 = 10.25%)
+  if (Math.abs(n) > 0 && Math.abs(n) < 1.5) pct = n * 100;
+  else pct = n;
+  // Cap unreasonable values (formula errors, wrong cell refs)
+  if (Math.abs(pct) > 500 || Math.abs(pct) < 0) return '—';
+  return pct.toFixed(2) + '%';
+}
+
+function fmtNum(v) {
+  if (isEmpty(v)) return '—';
+  const n = +v;
+  if (isNaN(n) || n === 0) return '—';
+  if (Math.abs(n) >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  if (Math.abs(n) >= 1e3) return Math.round(n).toLocaleString('vi-VN');
+  return Math.round(n).toString();
+}
+
+// Smart format detection by label
+function fmt(label, value) {
+  const l = label.toLowerCase();
+  // Explicit % metrics
+  const isPct = /tỉ lệ|tỷ lệ/.test(l) ||          // tỷ lệ chốt
+                /^%|% ads|%ads/.test(l) ||           // %ADS, % ADS LIVE
+                /trung bình %/.test(l) ||            // TRUNG BÌNH % ADS MESS
+                /^ldp /.test(l) ||                   // LDP ILLON, LDP SELF BEAUTY (starts with LDP)
+                label.toUpperCase().startsWith('LDP'); // LDP xxx section metrics
+  if (isPct) return fmtPct(value);
+
+  // Count metrics
+  const isCount = /tổng đơn|tổng mess|đơn live|số khách|lần đầu|reach|hiển thị|inbox/.test(l);
+  if (isCount) return fmtNum(value);
+
+  // Currency default
+  return fmtCur(value);
+}
+
+// Get the value to display (monthly view = col C, daily = col D+)
+function getVal(m) {
+  if (state.day === 0) return m.monthly;
+  return m.daily[state.day - 1];
+}
+
+// ─── PARSE ────────────────────────────────
+function parseRows(data) {
+  return data.map((row, i) => {
+    const label = typeof row[COL_LABEL] === 'string' ? row[COL_LABEL].trim() : '';
+    const monthly = row[COL_MONTHLY];
+    const daily = [];
+    let hasNumeric = false;
+    for (let d = 0; d < NUM_DAYS; d++) {
+      const v = row[COL_DAY1 + d];
+      daily.push(v);
+      // Only count actual numbers (not Date objects, not strings)
+      if (typeof v === 'number' && v !== 0 && !isNaN(v)) hasNumeric = true;
+    }
+    const hasMonthly = typeof monthly === 'number' && monthly !== 0;
+    return { i, label, monthly, daily, hasData: hasNumeric || hasMonthly };
+  }).filter(r =>
+    r.label &&
+    !r.label.includes('THÁNG') &&
+    !r.label.includes('Tháng') &&
+    !/^\d{4}-\d{2}-\d{2}/.test(r.label) // bỏ hàng chứa date string
+  );
+}
+
+function buildSections(rows) {
+  const secs = [];
+  let cur = null;
+  for (const r of rows) {
+    if (!r.hasData) {
+      cur = { title: r.label, color: secColor(r.label), metrics: [] };
+      secs.push(cur);
+    } else {
+      if (!cur) { cur = { title: 'Tổng Quan', color: '#10b981', metrics: [] }; secs.push(cur); }
+      cur.metrics.push(r);
+    }
+  }
+  return secs.filter(s => s.metrics.length > 0);
+}
+
+function daysWithData(data) {
+  const set = new Set();
+  for (const row of data) {
+    for (let d = 0; d < NUM_DAYS; d++) {
+      const v = row[COL_DAY1 + d];
+      if (typeof v === 'number' && v !== 0 && !isNaN(v)) set.add(d + 1);
+    }
+  }
+  return set;
+}
+
+// ─── DAY PICKER ───────────────────────────
+function renderPicker(days) {
+  const el = document.getElementById('day-picker');
+  const today = new Date().getDate();
+  el.innerHTML = '';
+
+  // "THÁNG" button
+  const mBtn = document.createElement('button');
+  mBtn.className = 'day-btn month-btn' + (state.day === 0 ? ' active' : '');
+  mBtn.textContent = 'THÁNG';
+  mBtn.onclick = () => setDay(0);
+  el.appendChild(mBtn);
+
+  // Separator
+  const sep = document.createElement('div');
+  sep.className = 'w-px h-6 bg-slate-700 mx-1 self-center flex-shrink-0';
+  el.appendChild(sep);
+
+  // Day buttons
+  for (let d = 1; d <= NUM_DAYS; d++) {
+    const has = days.has(d);
+    const btn = document.createElement('button');
+    btn.className = 'day-btn ' +
+      (has ? 'has' : 'empty') +
+      (d === today ? ' today' : '') +
+      (d === state.day ? ' active' : '');
+    btn.textContent = d;
+    btn.disabled = !has;
+    if (has) btn.onclick = () => setDay(d);
+    el.appendChild(btn);
+  }
+}
+
+function setDay(d) {
+  state.day = d;
+  // Update styles
+  document.querySelectorAll('.day-btn').forEach(btn => btn.classList.remove('active'));
+  if (d === 0) {
+    document.querySelector('.month-btn')?.classList.add('active');
+  } else {
+    const dayBtns = document.querySelectorAll('.day-btn:not(.month-btn)');
+    // skip separator (it's a div, not a button)
+    const dayOnlyBtns = [...document.querySelectorAll('.day-btn.has, .day-btn.empty')];
+    // Find the button for day d
+    document.querySelectorAll('.day-btn').forEach(btn => {
+      if (btn.textContent === String(d)) btn.classList.add('active');
+    });
+  }
+  renderSummary();
+  renderContent();
+  updateChartHighlight();
+}
+
+// ─── MONTHLY BAR (luôn hiển thị tổng tháng) ──────────
+function renderMonthlyBar() {
+  if (!state.raw) return;
+  const rows = parseRows(state.raw.data);
+  const bar = document.getElementById('monthly-bar');
+  bar.innerHTML = '';
+  const used = new Set();
+
+  for (const { match, label, color } of SUMMARY_KEYS) {
+    const row = rows.find(r => match.test(r.label) && !used.has(r.i) && r.hasData);
+    if (!row) continue;
+    used.add(row.i);
+    const fmtVal = fmt(row.label, row.monthly);
+    const isDash = fmtVal === '—';
+    const div = document.createElement('div');
+    div.className = 'kcard';
+    div.style.borderColor = '#1d4ed830';
+    div.innerHTML = `
+      <div class="klabel" style="color:#3b82f6aa">${label}</div>
+      <div class="kval${fmtVal.length > 10 ? ' small' : ''}${isDash ? ' dash' : ''}"
+           style="color:${isDash ? '' : color}">${fmtVal}</div>
+    `;
+    bar.appendChild(div);
+  }
+}
+
+// ─── SUMMARY BAR ──────────────────────────
+const SUMMARY_KEYS = [
+  { match: /^doanh thu$/i,     label: 'Doanh Thu',       color: '#10b981' },
+  { match: /ngân sách ads/i,   label: 'Ngân Sách ADS',   color: '#ef4444' },
+  { match: /lợi nhuận/i,       label: 'Lợi Nhuận',       color: '#34d399' },
+  { match: /^% ads$/i,         label: '% ADS',           color: '#818cf8' },
+  { match: /tổng đơn/i,        label: 'Tổng Đơn',        color: '#60a5fa' },
+  { match: /tỉ lệ chốt|tỷ lệ chốt/i, label: 'Tỉ Lệ Chốt', color: '#f472b6' },
+];
+
+function renderSummary() {
+  if (!state.raw) return;
+  const rows = parseRows(state.raw.data);
+  const bar = document.getElementById('summary-bar');
+  bar.innerHTML = '';
+  const used = new Set();
+  // Update day label
+  const dayTitle = document.getElementById('day-label-title');
+  if (dayTitle) dayTitle.textContent = state.day === 0 ? '📅 Toàn tháng' : `📆 Ngày ${state.day}`;
+
+  for (const { match, label, color } of SUMMARY_KEYS) {
+    const row = rows.find(r => match.test(r.label) && !used.has(r.i) && r.hasData);
+    if (!row) continue;
+    used.add(row.i);
+    const val = getVal(row);
+    const modeLabel = state.day === 0 ? 'Tháng' : `Ngày ${state.day}`;
+    const div = document.createElement('div');
+    div.className = 'kcard';
+    const fmtVal = fmt(row.label, val);
+    const isDash = fmtVal === '—';
+    div.innerHTML = `
+      <div class="klabel">${label}</div>
+      <div class="kval${fmtVal.length > 10 ? ' small' : ''}${isDash ? ' dash' : ''}" style="color:${isDash ? '' : color}">${fmtVal}</div>
+      <div class="kmonth-row">
+        <span class="kmonth-label">${modeLabel}</span>
+      </div>
+    `;
+    bar.appendChild(div);
+  }
+}
+
+// ─── SECTIONS ─────────────────────────────
+function renderContent() {
+  if (!state.raw) return;
+  const secs = buildSections(parseRows(state.raw.data));
+  const content = document.getElementById('content');
+  content.innerHTML = '';
+
+  // Monthly mode banner
+  if (state.day === 0) {
+    const banner = document.createElement('div');
+    banner.className = 'month-banner flex items-center gap-3 mb-2';
+    banner.innerHTML = `
+      <span class="text-blue-400 text-xl">📅</span>
+      <div>
+        <div class="text-blue-300 font-bold text-sm">Báo cáo tổng tháng</div>
+        <div class="text-blue-500 text-xs">Đang hiển thị toàn bộ chỉ số tháng (cột C)</div>
+      </div>
+    `;
+    content.appendChild(banner);
+  }
+
+  for (const sec of secs) {
+    const wrap = document.createElement('div');
+    const c = sec.color;
+    const tag = document.createElement('div');
+    tag.innerHTML = `<span class="sec-tag" style="background:${c}18;color:${c};border:1px solid ${c}35">${sec.title}</span>`;
+    wrap.appendChild(tag);
+
+    const grid = document.createElement('div');
+    grid.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2';
+
+    for (const m of sec.metrics) {
+      const val = getVal(m);
+      const fmtVal = fmt(m.label, val);
+      const isDash = fmtVal === '—';
+
+      // Also compute the "other" value for context
+      const ctxVal = state.day === 0 ? null : m.monthly;
+      const ctxFmt = state.day === 0 ? null : fmt(m.label, ctxVal);
+
+      const card = document.createElement('div');
+      card.className = 'kcard';
+      card.innerHTML = `
+        <div class="klabel">${m.label}</div>
+        <div class="kval${fmtVal.length > 10 ? ' small' : ''}${isDash ? ' dash' : ''}"
+             style="color:${isDash ? '' : c}">${fmtVal}</div>
+        ${ctxFmt !== null ? `
+        <div class="kmonth-row">
+          <span class="kmonth-label">Tháng</span>
+          <span class="kmonth-val">${ctxFmt}</span>
+        </div>` : ''}
+      `;
+      grid.appendChild(card);
+    }
+    wrap.appendChild(grid);
+    content.appendChild(wrap);
+  }
+}
+
+// ─── CHART ────────────────────────────────
+function findRow(rows, re) {
+  return rows.find(r => re.test(r.label) && r.hasData) || null;
+}
+
+function renderChart() {
+  if (!state.raw) return;
+  const rows = parseRows(state.raw.data);
+  const dt   = findRow(rows, /^doanh thu$/i) || findRow(rows, /^doanh thu/i);
+  const ads  = findRow(rows, /ngân sách ads/i);
+  const live = findRow(rows, /doanh thu live/i);
+
+  const labels = Array.from({ length: NUM_DAYS }, (_, i) => i + 1);
+  const selDay = state.day;
+
+  const makeBar = (row, lbl, color) => ({
+    label: lbl,
+    data: row ? row.daily.slice(0, NUM_DAYS).map(v => (typeof v === 'number' ? v : 0)) : [],
+    backgroundColor: labels.map((_, i) => i + 1 === selDay ? color : color + '45'),
+    borderColor: color, borderWidth: 1, borderRadius: 3, yAxisID: 'y', order: 2,
+  });
+  const makeLine = (row, lbl, color) => ({
+    label: lbl,
+    data: row ? row.daily.slice(0, NUM_DAYS).map(v => (typeof v === 'number' ? v : 0)) : [],
+    type: 'line', borderColor: color, backgroundColor: color + '15',
+    borderWidth: 2, pointRadius: 2, tension: 0.3, fill: true, yAxisID: 'y', order: 1,
+  });
+
+  const ctx = document.getElementById('trend-chart').getContext('2d');
+  if (state.chart) state.chart.destroy();
+
+  state.chart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        makeBar(dt,   'Doanh Thu',      '#10b981'),
+        makeBar(live, 'DT Live',        '#f59e0b'),
+        makeLine(ads, 'Ngân Sách ADS',  '#ef4444'),
+      ].filter(d => d.data.some(v => v > 0))
+    },
+    options: {
+      responsive: true,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#94a3b8', font: { size: 11 }, boxWidth: 12 } },
+        tooltip: {
+          backgroundColor: '#1e293b', borderColor: '#334155', borderWidth: 1,
+          titleColor: '#f1f5f9', bodyColor: '#94a3b8',
+          callbacks: { label: c => ` ${c.dataset.label}: ${fmtCur(c.parsed.y)}` }
+        }
+      },
+      scales: {
+        x: { ticks: { color: '#475569', font: { size: 10 } }, grid: { color: '#1e293b' } },
+        y: { ticks: { color: '#475569', font: { size: 10 }, callback: v => fmtCur(v) }, grid: { color: '#1e293b80' } }
+      }
+    }
+  });
+  document.getElementById('chart-note').textContent =
+    state.day === 0 ? 'Toàn tháng' : `Ngày ${state.day} đang hiển thị`;
+}
+
+function updateChartHighlight() {
+  if (!state.chart || state.day === 0) { if (state.chart) state.chart.update('none'); return; }
+  state.chart.data.datasets.forEach(ds => {
+    if (ds.type !== 'line' && ds.backgroundColor instanceof Array) {
+      const c = ds.borderColor;
+      ds.backgroundColor = ds.data.map((_, i) => i + 1 === state.day ? c : c + '45');
+    }
+  });
+  state.chart.update('none');
+  document.getElementById('chart-note').textContent = `Ngày ${state.day} đang hiển thị`;
+}
+
+// ─── LOAD DATA ────────────────────────────
+async function loadData(url) {
+  // Thêm timestamp để bypass Google Apps Script cache
+  const bust = url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now();
+  const res = await fetch(bust);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const json = await res.json();
+  if (!json.success) throw new Error(json.error || 'Lỗi không xác định');
+  return json;
+}
+
+async function applyData(json) {
+  state.raw = json;
+
+  // Detect month title — only look at string cells with "THÁNG"
+  let title = 'Kinh Doanh';
+  outer: for (let r = 0; r < Math.min(json.data.length, 4); r++) {
+    for (let c = 0; c < Math.min(json.data[r].length, 6); c++) {
+      const raw = json.data[r][c];
+      if (typeof raw !== 'string') continue;
+      const v = raw.trim();
+      if (v.includes('THÁNG') || v.toLowerCase().includes('thang')) {
+        title = v; break outer;
+      }
+    }
+  }
+  document.getElementById('month-label').textContent = title;
+  document.getElementById('updated-at').textContent =
+    'Cập nhật ' + new Date(json.updated).toLocaleTimeString('vi-VN');
+
+  // Detect days with data
+  const days = daysWithData(json.data);
+  const today = new Date().getDate();
+  // Keep current day selection if still valid, otherwise pick latest
+  if (state.day > 0 && !days.has(state.day)) {
+    state.day = days.has(today) ? today : (days.size > 0 ? Math.max(...days) : 1);
+  } else if (state.day === 0) {
+    // monthly view, keep it
+  } else if (days.size > 0 && state.day === 1) {
+    state.day = days.has(today) ? today : Math.max(...days);
+  }
+
+  renderPicker(days);
+  renderMonthlyBar();
+  renderSummary();
+  renderContent();
+  renderChart();
+
+  document.getElementById('setup').classList.add('hidden');
+  document.getElementById('dash').classList.remove('hidden');
+}
+
+// ─── UI ACTIONS ───────────────────────────
+let _timer;
+function startAutoRefresh(url) {
+  clearInterval(_timer);
+  _timer = setInterval(async () => {
+    try { await applyData(await loadData(url)); }
+    catch(e) { console.warn('Auto-refresh failed:', e.message); }
+  }, 30000);
+}
+
+async function connectApi() {
+  const url = document.getElementById('api-url').value.trim();
+  const err = document.getElementById('setup-err');
+  err.classList.add('hidden');
+  if (!url.startsWith('https://script.google.com')) {
+    err.textContent = 'URL phải bắt đầu bằng https://script.google.com/...';
+    err.classList.remove('hidden'); return;
+  }
+  try {
+    await applyData(await loadData(url));
+    localStorage.setItem('dash_url', url);
+    startAutoRefresh(url);
+  } catch(e) {
+    err.textContent = 'Lỗi kết nối: ' + e.message;
+    err.classList.remove('hidden');
+  }
+}
+
+async function manualRefresh() {
+  const url = localStorage.getItem('dash_url');
+  if (!url) return;
+  const btn = document.getElementById('refresh-btn');
+  btn.textContent = '↻ Đang tải...'; btn.disabled = true;
+  try { await applyData(await loadData(url)); }
+  catch(e) { alert('Lỗi: ' + e.message); }
+  btn.textContent = '↻ Làm mới'; btn.disabled = false;
+}
+
+function resetSetup() {
+  clearInterval(_timer);
+  localStorage.removeItem('dash_url');
+  document.getElementById('dash').classList.add('hidden');
+  document.getElementById('setup').classList.remove('hidden');
+}
+
+// ─── INIT ─────────────────────────────────
+window.addEventListener('load', async () => {
+  const url = localStorage.getItem('dash_url');
+  if (url) {
+    try { await applyData(await loadData(url)); startAutoRefresh(url); }
+    catch(e) { console.warn('Init failed:', e.message); }
+  }
+});
+</script>
+</body>
+</html>
