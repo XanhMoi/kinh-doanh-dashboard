@@ -138,6 +138,7 @@ body{background:#0f172a;color:#f1f5f9;font-family:'Segoe UI',system-ui,sans-seri
 
 <script>
 // ─── CONFIG ───────────────────────────────
+const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbyZ6zWzks9tOEKvb5iNJS5wpyJacznpv9eqRnKPadnLwIUTK5Obf6B8DE9Q7pzeCh4e/exec';
 const COL_LABEL   = 1;   // B: tên chỉ số
 const COL_MONTHLY = 2;   // C: tổng tháng
 const COL_DAY1    = 3;   // D: ngày 1
@@ -609,7 +610,7 @@ async function connectApi() {
 }
 
 async function manualRefresh() {
-  const url = localStorage.getItem('dash_url');
+  const url = localStorage.getItem('dash_url') || DEFAULT_URL;
   if (!url) return;
   const btn = document.getElementById('refresh-btn');
   btn.textContent = '↻ Đang tải...'; btn.disabled = true;
@@ -627,11 +628,9 @@ function resetSetup() {
 
 // ─── INIT ─────────────────────────────────
 window.addEventListener('load', async () => {
-  const url = localStorage.getItem('dash_url');
-  if (url) {
-    try { await applyData(await loadData(url)); startAutoRefresh(url); }
-    catch(e) { console.warn('Init failed:', e.message); }
-  }
+  const url = localStorage.getItem('dash_url') || DEFAULT_URL;
+  try { await applyData(await loadData(url)); startAutoRefresh(url); }
+  catch(e) { console.warn('Init failed:', e.message); }
 });
 </script>
 </body>
