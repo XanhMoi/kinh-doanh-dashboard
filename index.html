@@ -144,8 +144,20 @@ const COL_MONTHLY = 2;   // C: tổng tháng
 const COL_DAY1    = 3;   // D: ngày 1
 const NUM_DAYS    = 31;
 
+const MONTHS = [
+  { label: 'T.5', key: 'dash_url_t5', legacyKey: 'dash_url' },
+  { label: 'T.6', key: 'dash_url_t6', legacyKey: null },
+];
+
+function getMonthUrl(idx) {
+  const m = MONTHS[idx];
+  return localStorage.getItem(m.key) ||
+    (m.legacyKey ? localStorage.getItem(m.legacyKey) : null) ||
+    (idx === 0 ? DEFAULT_URL : '');
+}
+
 // 0 = monthly view, 1-31 = daily
-const state = { raw: null, day: 1, chart: null };
+const state = { raw: null, day: 1, chart: null, month: 0 };
 
 // Section colors
 const SEC_COLORS = [
@@ -282,7 +294,21 @@ function renderPicker(days) {
   const today = new Date().getDate();
   el.innerHTML = '';
 
-  // "THÁNG" button
+  // Month switcher buttons (T.5, T.6, ...)
+  MONTHS.forEach((m, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'day-btn month-btn' + (state.month === idx ? ' active' : '');
+    btn.textContent = m.label;
+    btn.onclick = () => switchMonth(idx);
+    el.appendChild(btn);
+  });
+
+  // Separator after month switcher
+  const msep = document.createElement('div');
+  msep.className = 'w-px h-6 bg-slate-700 mx-2 self-center flex-shrink-0';
+  el.appendChild(msep);
+
+  // "THÁNG" button (monthly aggregate view)
   const mBtn = document.createElement('button');
   mBtn.className = 'day-btn month-btn' + (state.day === 0 ? ' active' : '');
   mBtn.textContent = 'THÁNG';
@@ -327,6 +353,34 @@ function setDay(d) {
   renderSummary();
   renderContent();
   updateChartHighlight();
+}
+
+async function switchMonth(idx) {
+  if (state.month === idx) return;
+  let url = getMonthUrl(idx);
+  if (!url) {
+    const input = prompt(`Nhập URL Apps Script cho ${MONTHS[idx].label}:\n(Triển khai mới trong Google Apps Script → copy URL → paste vào đây)`);
+    if (!input || !input.trim()) return;
+    const trimmed = input.trim();
+    if (!trimmed.startsWith('https://script.google.com')) {
+      alert('URL không hợp lệ — phải bắt đầu bằng https://script.google.com/...');
+      return;
+    }
+    localStorage.setItem(MONTHS[idx].key, trimmed);
+    url = trimmed;
+  }
+  state.month = idx;
+  state.day = new Date().getDate();
+  clearInterval(_timer);
+  const refreshBtn = document.getElementById('refresh-btn');
+  if (refreshBtn) { refreshBtn.textContent = '↻ Đang tải...'; refreshBtn.disabled = true; }
+  try {
+    await applyData(await loadData(url));
+    startAutoRefresh();
+  } catch(e) {
+    console.warn('Month switch failed:', e.message);
+  }
+  if (refreshBtn) { refreshBtn.textContent = '↻ Làm mới'; refreshBtn.disabled = false; }
 }
 
 // ─── MONTHLY BAR (luôn hiển thị tổng tháng) ──────────
@@ -583,10 +637,13 @@ async function applyData(json) {
 
 // ─── UI ACTIONS ───────────────────────────
 let _timer;
-function startAutoRefresh(url) {
+function startAutoRefresh() {
   clearInterval(_timer);
   _timer = setInterval(async () => {
-    try { await applyData(await loadData(url)); }
+    try {
+      const url = getMonthUrl(state.month);
+      if (url) await applyData(await loadData(url));
+    }
     catch(e) { console.warn('Auto-refresh failed:', e.message); }
   }, 30000);
 }
@@ -601,8 +658,9 @@ async function connectApi() {
   }
   try {
     await applyData(await loadData(url));
-    localStorage.setItem('dash_url', url);
-    startAutoRefresh(url);
+    localStorage.setItem(MONTHS[state.month].key, url);
+    if (MONTHS[state.month].legacyKey) localStorage.setItem(MONTHS[state.month].legacyKey, url);
+    startAutoRefresh();
   } catch(e) {
     err.textContent = 'Lỗi kết nối: ' + e.message;
     err.classList.remove('hidden');
@@ -610,7 +668,7 @@ async function connectApi() {
 }
 
 async function manualRefresh() {
-  const url = localStorage.getItem('dash_url') || DEFAULT_URL;
+  const url = getMonthUrl(state.month);
   if (!url) return;
   const btn = document.getElementById('refresh-btn');
   btn.textContent = '↻ Đang tải...'; btn.disabled = true;
@@ -628,8 +686,8 @@ function resetSetup() {
 
 // ─── INIT ─────────────────────────────────
 window.addEventListener('load', async () => {
-  const url = localStorage.getItem('dash_url') || DEFAULT_URL;
-  try { await applyData(await loadData(url)); startAutoRefresh(url); }
+  const url = getMonthUrl(state.month);
+  try { await applyData(await loadData(url)); startAutoRefresh(); }
   catch(e) { console.warn('Init failed:', e.message); }
 });
 </script>
