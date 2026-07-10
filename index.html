@@ -144,16 +144,24 @@ const COL_MONTHLY = 2;   // C: tổng tháng
 const COL_DAY1    = 3;   // D: ngày 1
 const NUM_DAYS    = 31;
 
+// BASE_URL: Apps Script bản mới (đọc ?gid=) — 1 deployment dùng cho MỌI tháng.
+// Điền URL vào đây sau khi deploy apps-script.gs bản mới.
+const BASE_URL = '';
+
 const MONTHS = [
-  { label: 'T.5', key: 'dash_url_t5', legacyKey: 'dash_url' },
-  { label: 'T.6', key: 'dash_url_t6', legacyKey: null },
+  { label: 'T.5', key: 'dash_url_t5', legacyKey: 'dash_url', gid: null },
+  { label: 'T.6', key: 'dash_url_t6', legacyKey: null, gid: 902422841 },
+  { label: 'T.7', key: 'dash_url_t7', legacyKey: null, gid: 892591036 },
 ];
 
 function getMonthUrl(idx) {
   const m = MONTHS[idx];
-  return localStorage.getItem(m.key) ||
+  const base = localStorage.getItem(m.key) ||
     (m.legacyKey ? localStorage.getItem(m.legacyKey) : null) ||
-    (idx === 0 ? DEFAULT_URL : '');
+    (m.gid ? (BASE_URL || localStorage.getItem('dash_url_base') || '') : DEFAULT_URL);
+  if (!base) return '';
+  // Script bản mới đọc ?gid= để chọn tab tháng; script cũ bỏ qua param này (vô hại)
+  return m.gid ? base + (base.includes('?') ? '&' : '?') + 'gid=' + m.gid : base;
 }
 
 // 0 = monthly view, 1-31 = daily
@@ -367,7 +375,9 @@ async function switchMonth(idx) {
       return;
     }
     localStorage.setItem(MONTHS[idx].key, trimmed);
-    url = trimmed;
+    // Nếu là script bản mới (đọc ?gid=) thì lưu làm base chung — tháng sau khỏi nhập lại
+    if (MONTHS[idx].gid) localStorage.setItem('dash_url_base', trimmed);
+    url = getMonthUrl(idx);
   }
   state.month = idx;
   state.day = new Date().getDate();
