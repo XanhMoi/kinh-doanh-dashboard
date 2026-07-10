@@ -148,14 +148,17 @@ const NUM_DAYS    = 31;
 // Điền URL vào đây sau khi deploy apps-script.gs bản mới.
 const BASE_URL = '';
 
+// Tháng có `csv`: đọc thẳng tab đã "Xuất bản lên web" dạng CSV — khỏi cần Apps Script.
+// (Google cache ~5 phút. Publish tab mới: Tệp → Chia sẻ → Xuất bản lên web → chọn tab + CSV.)
 const MONTHS = [
   { label: 'T.5', key: 'dash_url_t5', legacyKey: 'dash_url', gid: null },
   { label: 'T.6', key: 'dash_url_t6', legacyKey: null, gid: 902422841 },
-  { label: 'T.7', key: 'dash_url_t7', legacyKey: null, gid: 892591036 },
+  { label: 'T.7', csv: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTwtVATmXgQvObdc31nYxQvvsy3PUKgwQr1pCP_hHJtiiSZmHMpGN4EXIRJQ5JN8I5eW6gFVCeHx_dD/pub?gid=892591036&single=true&output=csv' },
 ];
 
 function getMonthUrl(idx) {
   const m = MONTHS[idx];
+  if (m.csv) return m.csv;
   const base = localStorage.getItem(m.key) ||
     (m.legacyKey ? localStorage.getItem(m.legacyKey) : null) ||
     (m.gid ? (BASE_URL || localStorage.getItem('dash_url_base') || '') : DEFAULT_URL);
@@ -594,11 +597,47 @@ function updateChartHighlight() {
 }
 
 // ─── LOAD DATA ────────────────────────────
+// Parse CSV chuẩn (xử lý field có dấu phẩy trong ngoặc kép, vd "25,85%")
+function parseCsv(text) {
+  const rows = []; let row = [], cur = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) {
+      if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+      else cur += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ',') { row.push(cur); cur = ''; }
+    else if (ch === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+    else if (ch !== '\r') cur += ch;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+
+// Đổi giá trị CSV hiển thị kiểu VN về number giống Apps Script getValues():
+// "827.302.000 đ" → 827302000 · "25,85%" → 0.2585 · "#DIV/0!" → '' · chữ giữ nguyên
+function csvNum(s) {
+  if (typeof s !== 'string') return s;
+  const t = s.trim();
+  if (t === '') return '';
+  if (t.startsWith('#')) return ''; // lỗi công thức: #REF!, #DIV/0!, #N/A...
+  const m = t.replace(/\s*đ\s*$/i, '');
+  if (!/^-?[\d.,]+%?$/.test(m)) return t; // không phải số (label, ngày 01/07/2026...)
+  const pct = m.endsWith('%');
+  const v = parseFloat(m.replace(/%$/, '').replace(/\./g, '').replace(',', '.'));
+  if (isNaN(v)) return t;
+  return pct ? v / 100 : v; // % lưu dạng phân số như Sheets (0.2585) — fmtPct tự nhân 100
+}
+
 async function loadData(url) {
-  // Thêm timestamp để bypass Google Apps Script cache
+  // Thêm timestamp để bypass cache
   const bust = url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now();
   const res = await fetch(bust);
   if (!res.ok) throw new Error('HTTP ' + res.status);
+  if (/output=csv/.test(url)) {
+    const data = parseCsv(await res.text()).map(r => r.map(csvNum));
+    return { success: true, data, updated: new Date().toISOString() };
+  }
   const json = await res.json();
   if (!json.success) throw new Error(json.error || 'Lỗi không xác định');
   return json;
